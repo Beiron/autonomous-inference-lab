@@ -4,11 +4,10 @@ import json
 import secrets
 import signal
 import socket
-import subprocess as sp
 import tempfile
 import threading
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import asdict
 from statistics import median
 
@@ -188,32 +187,26 @@ def admission(args, folder, deadline, power):
     return initial, limits
 
 
-def shutdown(proc, folder):
-    if proc.poll() is not None:
-        return
-    proc.send_signal(signal.SIGINT)
-    until = time.monotonic() + 120
-    pulse = folder / 'shutdown'
-    while True:
-        left = until - time.monotonic()
-        if left <= 0:
-            raise TimeoutError('server shutdown timed out')
+@contextmanager
+def launch(args, config, folder, session):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    key = secrets.token_hex(24)
+    trace = None
+    with tempfile.NamedTemporaryFile(mode='w') as token, (folder / 'server.log').open('w') as log:
+        token.write(key + '\n')
+        token.flush()
+        cmd = command(args, config, port, token.name)
         try:
-            proc.wait(timeout=min(5, left))
-            return
-        except (sp.TimeoutExpired, TimeoutError):
-            # Keep the monitor informed while waiting for the server to drain.
-            pulse.touch()
-
-
-def drain(proc, folder, trace, errors):
-    try:
-        shutdown(proc, folder)
-    finally:
-        trace.mark(Phase.DONE)
-        trace.save(folder)
-    if errors:
-        raise RuntimeError(errors[0])
+            with profiler.launched(cmd, folder, log, session) as proc:
+                trace = Trace(proc.pid)
+                trace.mark(Phase.LOAD)
+                yield proc, trace, client(port, key, trace), log
+        finally:
+            if trace is not None:
+                trace.mark(Phase.DONE)
+                trace.save(folder)
 
 
 @contextmanager
@@ -222,28 +215,13 @@ def guarded_server(args, config, folder, deadline, role, power):
     samples: list[dict] = []
     errors: list[str] = []
     stop = threading.Event()
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        port = sock.getsockname()[1]
-    key = secrets.token_hex(24)
     session = 'lab' + secrets.token_hex(8) if role == 'trace' else None
-    with (
-        tempfile.NamedTemporaryFile(mode='w') as token,
-        (folder / 'server.log').open('w') as log,
-        ExitStack() as stack,
-    ):
-        token.write(key + '\n')
-        token.flush()
-        cmd = command(args, config, port, token.name)
-        proc = stack.enter_context(profiler.launched(cmd, folder, log, session))
-        trace = Trace(proc.pid)
-        trace.mark(Phase.LOAD)
+    with launch(args, config, folder, session) as (proc, trace, api, log):
         parameters = (proc, stop, folder, initial, samples, errors, deadline, trace, limits)
         modes = dict(diagnostic=role == 'diagnostic', minimal=role == 'baseline')
         monitor = threading.Thread(target=watch, args=parameters, kwargs=modes)
         try:
             monitor.start()
-            api = client(port, key, trace)
             wait_ready(proc, api, errors)
             trace.mark(Phase.PREPARE)
             if session:
@@ -253,7 +231,8 @@ def guarded_server(args, config, folder, deadline, role, power):
             stop.set()
             if monitor.ident is not None:
                 monitor.join()
-            drain(proc, folder, trace, errors)
+            if errors:
+                raise RuntimeError(errors[0])
 
 
 def run_panel(args, config, target, folder, deadline, role, *, power):

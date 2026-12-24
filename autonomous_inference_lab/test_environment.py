@@ -67,6 +67,18 @@ class EnvironmentTests(unittest.TestCase):
             initial.comparison_key, capture(self.args, 'build', 'card', 200).comparison_key
         )
 
+    def test_effective_library_location_changes_comparability(self) -> None:
+        locations = self.args.library_dirs
+        with patch.dict(os.environ, LD_LIBRARY_PATH='/build-a'):
+            configured = self.snapshot()
+            self.args.library_dirs = ()
+            inherited = self.snapshot()
+        with patch.dict(os.environ, LD_LIBRARY_PATH='/build-b'):
+            self.assertFalse(same_environment(asdict(inherited), asdict(self.snapshot())))
+            self.args.library_dirs = locations
+            self.assertTrue(same_environment(asdict(configured), asdict(self.snapshot())))
+        self.assertNotIn('/build-a', json.dumps(asdict(inherited)))
+
     def test_partial_mock_inputs(self) -> None:
         self.args.server.unlink()
         args = SimpleNamespace(server=str(self.args.server))

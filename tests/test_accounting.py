@@ -132,6 +132,16 @@ class Accounting(unittest.TestCase):
         self.assertTrue(self.audit().valid)
         self.assertIn('no_gpu_samples', self.audit().warnings)
 
+    def test_one_sample_per_long_reply_is_not_sufficient_coverage(self) -> None:
+        for event in self.events:
+            event['timestamp'] *= 30
+        for sample in self.samples:
+            sample['elapsed'] *= 30
+        result = self.audit()
+        self.assertEqual(result.sampled_replies, 6)
+        self.assertIn('decode_sampling_outage', result.errors)
+        self.assertFalse(result.valid)
+
     def test_bad_sample_association_is_not_a_bad_stream(self) -> None:
         self.samples[0]['request'] = 2
         self.samples[1]['elapsed'] = float('inf')

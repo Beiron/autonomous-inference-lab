@@ -94,6 +94,17 @@ def _key(data: object) -> str:
     return _digest(json.dumps(data, sort_keys=True, separators=(',', ':'), allow_nan=False))
 
 
+def _library_ids(args: Inputs | SimpleNamespace) -> tuple[str, ...]:
+    configured = getattr(args, 'library_dirs', ())
+    if configured:
+        return tuple(_digest(str(p)) for p in configured)
+    inherited = os.environ.get('LD_LIBRARY_PATH')
+    if inherited is None:
+        return ()
+    # Empty and relative entries depend on the working directory.
+    return tuple(_digest(os.path.abspath(p)) for p in re.split('[:;]', inherited))
+
+
 def capture(args: Inputs | SimpleNamespace, engine: str, device: str, power: float) -> Environment:
     host = os.uname()
     memory = re.fullmatch(r'([0-9]{1,9})(?: MiB)?', device.rsplit(',', 1)[-1].strip())
@@ -112,7 +123,7 @@ def capture(args: Inputs | SimpleNamespace, engine: str, device: str, power: flo
         server=_stamp(Path(args.server)),
         model=_weights(Path(model)) if model else (),
         draft=_weights(Path(draft)) if draft else (),
-        library_dir_ids=tuple(_digest(str(p)) for p in getattr(args, 'library_dirs', ())),
+        library_dir_ids=_library_ids(args),
     )
     return Environment(_key(asdict(data)), data)
 

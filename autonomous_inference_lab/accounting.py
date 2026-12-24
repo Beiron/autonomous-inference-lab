@@ -156,6 +156,26 @@ def _coverage(
     return transitions, len(decoded), covered, warnings
 
 
+def _outage(samples: Sequence[Row], timeline: list[tuple[Phase, int, float]]) -> bool:
+    # Apply the energy estimator's 1.5 s gap limit within each decode, including both edges.
+    for (phase, request, start), (_, _, end) in zip(timeline, timeline[1:]):
+        if phase != Phase.DECODE or end - start <= 1.5:
+            continue
+        last = start
+        for sample in samples:
+            if not isinstance(sample, Mapping) or not _sample_matches(sample, phase, request):
+                continue
+            stamp = sample.get('elapsed')
+            if not _finite(stamp) or not last < stamp < end:
+                continue
+            if stamp - last > 1.5:
+                return True
+            last = stamp
+        if end - last > 1.5:
+            return True
+    return False
+
+
 def audit_panel(
     rows: Sequence[Row], events: Sequence[Row], samples: Sequence[Row], target: int
 ) -> PanelAudit:
@@ -165,6 +185,8 @@ def audit_panel(
     timeline = _timeline(events)
     if not timeline:
         errors.add('phase_sequence')
+    elif _outage(samples, timeline):
+        errors.add('decode_sampling_outage')
     transitions, decoded, covered, warnings = _coverage(samples, timeline)
     replies = sum(row['n'] for row in rows[1:]) if complete else None
     return PanelAudit(

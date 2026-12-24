@@ -6,7 +6,7 @@ import select
 import signal
 import subprocess as sp
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from .gaps import extract
 
@@ -64,11 +64,40 @@ def nsys(session, action, log, *args):
     )
 
 
+def shutdown(proc, folder):
+    if proc.poll() is not None:
+        return
+    proc.send_signal(signal.SIGINT)
+    until = time.monotonic() + 120
+    pulse = folder / 'shutdown'
+    while True:
+        left = until - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('server shutdown timed out')
+        try:
+            proc.wait(timeout=min(5, left))
+            return
+        except (sp.TimeoutExpired, TimeoutError):
+            # Keep the monitor informed while waiting for the server to drain.
+            with suppress(OSError):
+                pulse.touch()
+
+
 @contextmanager
 def launched(cmd, folder, log, session):
     if not session:
-        yield sp.Popen(cmd, stdout=log, stderr=log)
+        proc = sp.Popen(cmd, stdout=log, stderr=log)
+        try:
+            yield proc
+        finally:
+            shutdown(proc, folder)
         return
+    with profiled_server(cmd, folder, log, session) as target:
+        yield target
+
+
+@contextmanager
+def profiled_server(cmd, folder, log, session):
     pidfile = folder / 'target.pid'
     # The shell records its PID and immediately replaces itself with the server.
     args = [
@@ -99,10 +128,10 @@ def launched(cmd, folder, log, session):
         yield target
     finally:
         if target:
-            if target.poll() is None:
-                target.send_signal(signal.SIGINT)
-                target.wait(120)
-            os.close(target.fd)
+            try:
+                shutdown(target, folder)
+            finally:
+                os.close(target.fd)
         elif launcher.poll() is None:
             nsys(session, 'shutdown', log, '--kill=2')
         launcher.wait(timeout=60)
