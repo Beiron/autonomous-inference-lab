@@ -8,6 +8,14 @@ Benchmark, profile and tune local LLM inference with llama.cpp. Give the runner 
 
 *Simulated data. The six-thread candidate generated 55 tokens/s, slower than both eight-thread controls at 60 and 61 tokens/s. The runner kept the original settings.*
 
+## Start with your coding agent
+
+Open this repository in a coding agent with local shell access. For example:
+
+> Read AGENTS.md. Plan a search for faster local inference using my configured model. Preserve the context window and memory limits. Show me the model, workload, trial count and time budget before running anything. After approval, monitor the run and report what improved, what failed and what remains untested. Do not change my preset.
+
+The agent supervises the job. The runner chooses and measures candidates. [Agent instructions](AGENTS.md#operating-the-lab-for-a-user) cover the JSON plan and status commands. No MCP server is needed. If you have no [model profile](examples/settings.toml) yet, try the demo first.
+
 ## Try the dashboard
 
 From the repository root on Linux with Python 3.12:

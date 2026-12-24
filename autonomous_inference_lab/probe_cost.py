@@ -7,7 +7,6 @@ import subprocess as sp
 import time
 from dataclasses import asdict, dataclass
 
-
 # Mirror server.watch without importing the runner or parsing device data.
 QUERIES = (
     ('gpu', '--query-gpu=memory.used,memory.free,utilization.gpu,clocks.sm,power.limit,utilization.memory,'
@@ -29,7 +28,7 @@ def child_cpu() -> float:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--execute', action='store_true', help='run both nvidia-smi queries')
     parser.add_argument('--repetitions', type=int, default=10, help='pairs of queries (1–100, default 10)')
     args = parser.parse_args()

@@ -110,6 +110,24 @@ To allow tuning, choose a new output directory and use a positive trial count in
 
 `--lengths 65536 130000` requests a shorter curve, not a smaller window. The final length is the optimization target. `--trials 0` measures the curve only. All runs use one slot and the same six questions on a synthetic log with three retrieval codes. Prompts are tokenized locally. Each panel starts a new server, warms it, then measures uncached retrieval followed by six cached 256-token replies. `panel.jsonl` contains synthetic answers; the per-panel checker uses server timings. Search decisions use the median client streaming rate, `(output tokens − 1) / seconds after first content`. Small differences between these rates are normal.
 
+## Agent interface
+
+Use the same explicit output directory for planning, execution and status. From the repository root, with the example profile configured:
+
+```bash
+python3 -B -m autonomous_inference_lab.run --profile example --out "$out" --trials 0 --json
+```
+
+This returns a version 1 `plan` object. Check the input lengths, memory limits, model and server filenames, optional modes, and `input_issues`. An empty list means the local file checks passed, not that the hardware is ready or the build is compatible. The plan does not lock files or authorize execution. Confirm the workload with the user and keep settings unchanged. Replace `--json` with `--execute` only after approval. The two flags cannot be combined.
+
+```bash
+python3 -B -m autonomous_inference_lab.progress "$out" --once --json
+```
+
+A version 1 `status` object reports `starting`, `running`, `stale`, `invalid` or `finished`. Exit code 0 means the query succeeded. Exit code 2 means invalid arguments or unreadable status. Wait for the run configuration to appear before the first query. Check the runner's exit code separately. `stale` means no recent heartbeat, not confirmed termination. `stop_requested` only records a request. Never automatically retry a failed or stale run.
+
+`measurements` excludes diagnostic timings. `incumbent` is provisional and `smoke_passed` can be null. A completed search is never a quality qualification. Inspect the local summary for comparison reasons. The interface omits full paths, private notes and raw replies, but filenames and performance measurements may still be sensitive.
+
 ## Operation
 
 Run `python3 -B -m autonomous_inference_lab.progress` in another terminal. It follows the newest run selected at startup. Pass a run directory explicitly for another model. The display refreshes every two seconds and exits on completion, failure or a stale heartbeat (20 seconds without updates). Closing the monitor does not stop the optimizer. This display is read-only.
@@ -118,7 +136,7 @@ Run `python3 -B -m autonomous_inference_lab.progress` in another terminal. It fo
 - `python3 -B -m autonomous_inference_lab.plot "$out" 'Model and GPU name' "$out/curve.png"` creates a chart if all curve panels in that directory share the same control. Requires Pillow and Open Sans. Use measured model and hardware names. It does not combine partial curves across restarts.
 - `touch "$out/STOP"` requests graceful cancellation. The watchdog samples GPU memory, power limit and competing compute processes about twice a second. Limits are sampled, not hard reservations. It sends SIGINT only to the server it started. If graceful shutdown times out, inspect the process before retrying. Do not force-kill it during a batch.
 - To resume after an interruption, investigate the cause and use the same arguments with `--resume-from OLD_DIRECTORY` and a **new** `--out`. The time and trial budgets apply anew. Completed shorter lengths and judged candidates are skipped. The target control and any unfinished comparison are rerun from scratch. Use the same model files and runtime; paths and version are checked, not weight hashes. Never resume from an untrusted ledger.
-- The phase hypothesis prioritizes a trial before the fallback sequence of expert placement, MTP depth, V cache precision, microbatch or thread count in `run.py`. A candidate must exceed **both** adjacent controls by more than 3% in decode, keep prefill and follow-up latency within 3% of the stronger controls and preserve memory headroom up to 1 GiB. Repeat wins between controls before retaining them. Stop after three misses, exhausted choices or the budget. This is a local search, not an exhaustive optimum. A Q4 V-cache trial is a lossy hypothesis, not a quality-equivalent result.
+- The phase hypothesis prioritizes a trial before the fallback sequence of expert placement, MTP depth, V cache precision, microbatch or thread count in `proposals.py`. A candidate must exceed **both** adjacent controls by more than 3% in decode, keep prefill and follow-up latency within 3% of the stronger controls and preserve memory headroom up to 1 GiB. Repeat wins between controls before retaining them. Stop after three misses, exhausted choices or the budget. This is a local search, not an exhaustive optimum. A Q4 V-cache trial is a lossy hypothesis, not a quality-equivalent result.
 - Review utilization below 60% on mixed CPU/GPU runs. A CPU expert bottleneck can leave the GPU waiting. Inspect sustained clocks, memory and outputs. No load-time memory cap can guarantee stability between samples. Invalid panels do not establish an improvement.
 - `python3 -B -m autonomous_inference_lab.inference_panel PATH_TO_PANEL_JSONL --window 131072` checks a single panel and prints aggregate measurements. Do not pass the run-level ledger here.
 - Before adopting a configuration, repeat the comparison, verify half-full and near-full retrieval, run real task tests and check sustained stability. The search does not certify task quality or install a winning configuration.

@@ -3,10 +3,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from .decisions import Limits, Metrics, Settings
 from .gaps import Op, Window, analyze, sample_groups
 from .profiler import counters
-from .run import Settings, search, trace_candidate
-from .decisions import Limits, Metrics
+from .proposals import trace_candidate
+from .run import search
 
 
 class GapTests(unittest.TestCase):
@@ -22,9 +23,8 @@ class GapTests(unittest.TestCase):
         self.assertEqual(d['gaps'][1]['submission'],'earlier')
         self.assertAlmostEqual(sum(d['cpu_cores'])/120,1.5)
         self.assertAlmostEqual(sum(d['gpu_pct'])/120,100*.588999/1.2,places=3)
-        self.assertEqual(trace_candidate(Settings(12,2),1300,d,True).cpu,11)
-        with patch('os.cpu_count',return_value=16):
-            self.assertEqual(trace_candidate(Settings(12,2),950,d,True).threads,10)
+        self.assertEqual(trace_candidate(Settings(12,2),1300,d,True,16).cpu,11)
+        self.assertEqual(trace_candidate(Settings(12,2),950,d,True,16).threads,10)
 
     def test_only_samples_within_half_open_gaps_count(self):
         samples = [(9,'a'),(10,'a'),(19,'a'),(20,'b'),(36,'b')]
@@ -46,7 +46,7 @@ class GapTests(unittest.TestCase):
 
     def test_incomplete_pattern_is_not_a_trigger(self):
         data = dict(large_ms=20, pairs=[dict(before='D→H', after='H→D', submission='earlier', ms=20)])
-        self.assertIsNone(trace_candidate(Settings(12,2),1500,data,True))
+        self.assertIsNone(trace_candidate(Settings(12,2),1500,data,True,16))
 
     def test_empty_or_misaligned_trace_fails_closed(self):
         for ops in ([], [Op(80,90,'kernel',None)]):

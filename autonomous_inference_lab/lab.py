@@ -12,10 +12,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from .config import run_root, settings
+from .decisions import PhaseStats
 from .demo import demo
 from .observations import decode_evidence, observations
+from .phases import hypothesis, live_hint
 from .progress import entries
-from .telemetry import PhaseStats, hypothesis, live_hint
 
 PORT = 8765
 COUNTERS = ('busy', 'cpu_cores', 'watts', 'free', 'clock', 'memory_busy', 'temperature',

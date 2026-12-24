@@ -9,8 +9,8 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
-from .inference_panel import parse_sample, panel_line
 from .decisions import Phase
+from .inference_panel import panel_line, parse_sample
 
 QUESTIONS = (
     'Explain how a database index could speed up queries on these records.',

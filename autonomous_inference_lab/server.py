@@ -9,27 +9,17 @@ import subprocess as sp
 import tempfile
 import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from statistics import median
 
 from . import host, overhead, profiler, quality
-from .decisions import Limits, Metrics
+from .decisions import Limits, Metrics, Phase
 from .observations import host_summary, observations
 from .panel import append, client, measure
-from .telemetry import Phase, Trace, cpu_seconds, hypothesis, pcie_reader, summarize, transfer
-
-
-@dataclass(frozen=True)
-class Settings:
-    cpu: int
-    depth: int
-    key: str = 'q8_0'
-    value: str = 'q8_0'
-    threads: int = 8
-    batch: int = 2048
-    ubatch: int = 512
+from .phases import hypothesis, summarize
+from .telemetry import Trace, cpu_seconds, pcie_reader, transfer
 
 
 @dataclass(frozen=True)
@@ -128,8 +118,7 @@ def watch(proc, stop, folder, initial, samples, errors, deadline, trace, limits,
                 raise RuntimeError(f'memory guard: used {s.used}, free {s.free} MiB')
             if s.limit != initial.limit:
                 raise RuntimeError('power limit changed')
-            if time.monotonic() >= deadline or (folder.parent / 'STOP').exists():
-                raise RuntimeError('stop requested or time budget exhausted')
+            check_stop(folder, deadline)
             check_server_jobs(proc.pid, loading=event.phase == Phase.LOAD)
             stop.wait(max(0, next_sample - time.monotonic()))
     except Exception as exc:
@@ -152,13 +141,42 @@ def activity(samples, initial, cpu_layers):
     return busy
 
 
-def run_panel(args, config, target, folder, deadline, role='curve'):
+def check_stop(folder, deadline):
+    if (folder.parent / 'STOP').exists():
+        raise RuntimeError('stop requested')
+    if time.monotonic() >= deadline:
+        raise RuntimeError('time budget exhausted')
+
+
+def wait_ready(proc, api, errors):
+    for _ in range(180):
+        if errors or proc.poll() is not None:
+            raise RuntimeError('server failed to load')
+        try:
+            api('health')
+        except OSError:
+            time.sleep(1)
+            continue
+        # Empty process lists can mean unsupported WSL visibility, not exclusive use.
+        check_server_jobs(proc.pid)
+        return
+    raise RuntimeError('startup timeout')
+
+
+def admission(args, folder, deadline, power):
     initial = idle()
     limits = Limits(args.vram_limit_mib, args.min_free_mib)
     if not limits.allows(initial.used, initial.free):
         raise RuntimeError('GPU already exceeds configured limits')
-    if initial.limit != args.power or time.monotonic() >= deadline or (folder.parent / 'STOP').exists():
-        raise RuntimeError('power changed or stop requested')
+    if initial.limit != power:
+        raise RuntimeError('power limit changed')
+    check_stop(folder, deadline)
+    return initial, limits
+
+
+@contextmanager
+def guarded_server(args, config, folder, deadline, role, power):
+    initial, limits = admission(args, folder, deadline, power)
     samples: list[dict] = []
     errors: list[str] = []
     stop = threading.Event()
@@ -179,31 +197,15 @@ def run_panel(args, config, target, folder, deadline, role='curve'):
         try:
             monitor.start()
             api = client(port, key, trace)
-            for _ in range(180):
-                if errors or proc.poll() is not None:
-                    raise RuntimeError('server failed to load')
-                try:
-                    api('health')
-                    break
-                except OSError:
-                    time.sleep(1)
-            else:
-                raise RuntimeError('startup timeout')
-            # Empty process lists can mean unsupported WSL visibility, not exclusive use.
-            check_server_jobs(proc.pid)
+            wait_ready(proc, api, errors)
             trace.mark(Phase.PREPARE)
-            start = len(samples)
-            if role == 'quality':
-                return quality.check(api, args.window, target, folder, trace)
             if session:
                 api = profiler.capture(api, session, folder, proc, log)
-            start_cost = overhead.reading()
-            numbers = measure(api, target, args.window, folder, config.depth)
-            # Sample before wait(): reaping llama-server would charge its CPU to the helpers.
-            overhead.save_cost(folder, start_cost, overhead.reading())
+            yield api, trace, samples, initial
         finally:
             stop.set()
-            monitor.join()
+            if monitor.ident is not None:
+                monitor.join()
             if proc.poll() is None:
                 proc.send_signal(signal.SIGINT)
                 proc.wait(timeout=120)
@@ -211,13 +213,24 @@ def run_panel(args, config, target, folder, deadline, role='curve'):
             trace.save(folder)
             if errors:
                 raise RuntimeError(errors[0])
+
+
+def run_panel(args, config, target, folder, deadline, role, *, power):
+    with guarded_server(args, config, folder, deadline, role, power) as (api, trace, samples, initial):
+        if role == 'quality':
+            return quality.check(api, args.window, target, folder, trace)
+        start = len(samples)
+        start_cost = overhead.reading()
+        numbers = measure(api, target, args.window, folder, config.depth)
+        # Sample before wait(): reaping llama-server would charge its CPU to the helpers.
+        overhead.save_cost(folder, start_cost, overhead.reading())
     busy = activity(samples[start:], initial, config.cpu)
     phases = summarize(trace.events, samples)
     free = min(s['free'] for s in samples)
     print(hypothesis(phases.get(Phase.DECODE), config.cpu, free), flush=True)
     rows = [json.loads(line) for line in (folder/'requests.jsonl').read_text().splitlines()]
     extra = observations(rows, [asdict(event) for event in trace.events], samples)
-    deep = profiler.analyze(folder, trace) if session else None
+    deep = profiler.analyze(folder, trace) if role == 'trace' else None
     decode, prefill, follow = numbers
     return Metrics(decode, prefill, follow, free, max(s['used'] for s in samples), busy,
                    phases, extra, host_summary(samples), deep)

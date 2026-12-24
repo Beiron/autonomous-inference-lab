@@ -3,9 +3,9 @@
 import sqlite3
 from bisect import bisect_right
 from collections import Counter
-from heapq import merge
 from contextlib import closing
 from dataclasses import dataclass
+from heapq import merge
 from typing import NamedTuple
 
 
@@ -110,6 +110,14 @@ def sample_groups(samples, ranges):
     return {'inside':dict(inside), 'outside':dict(outside)}
 
 
+def gap_summary(largest, duration, groups):
+    return dict(large_count=sum(groups.values()), large_ms=sum(duration.values())/1e6,
+                pairs=[dict(before=k[0], after=k[1], submission=k[2], count=groups[k], ms=v/1e6)
+                       for k, v in duration.most_common(8)],
+                gaps=[dict(start_ms=t/1e6, ms=g/1e6, before=b, after=a, submission=s)
+                      for g, t, b, a, s in sorted(largest, reverse=True)[:12]])
+
+
 def analyze(ops, cpu, w, samples=()):
     gpu_bins, cpu_bins = [0.0]*120, [0.0]*120
     for start,end in cpu:
@@ -146,15 +154,14 @@ def analyze(ops, cpu, w, samples=()):
     boundary = first-w.start+w.end-previous.end
     if boundary > w.length * .05 or covered+total+boundary != w.length:
         raise ValueError('trace boundaries do not cover the decode interval')
-    return dict(cpu_samples=sample_groups(samples,roundtrips),
-                duration_ms=w.length/1e6, covered_ms=covered/1e6, gap_ms=total/1e6,
-                boundary_ms=boundary/1e6, large_count=sum(groups.values()), large_ms=sum(duration.values())/1e6,
-                pairs=[dict(before=k[0],after=k[1],submission=k[2],count=groups[k],ms=v/1e6)
-                       for k,v in duration.most_common(8)],
-                gaps=[dict(start_ms=t/1e6,ms=g/1e6,before=b,after=a,submission=s)
-                      for g,t,b,a,s in sorted(largest,reverse=True)[:12]],
-                kernels=[dict(name=k,ms=v/1e6) for k,v in kernels.most_common(6)],
-                gpu_pct=[round(100*x,2) for x in gpu_bins],cpu_cores=[round(x,3) for x in cpu_bins])
+    return trace_summary(w, covered, total, boundary, kernels, gpu_bins, cpu_bins) | gap_summary(
+        largest, duration, groups) | {'cpu_samples': sample_groups(samples, roundtrips)}
+
+
+def trace_summary(w, covered, total, boundary, kernels, gpu_bins, cpu_bins):
+    return dict(duration_ms=w.length/1e6, covered_ms=covered/1e6, gap_ms=total/1e6,
+                boundary_ms=boundary/1e6, kernels=[dict(name=k, ms=v/1e6) for k,v in kernels.most_common(6)],
+                gpu_pct=[round(100*x,2) for x in gpu_bins], cpu_cores=[round(x,3) for x in cpu_bins])
 
 
 def extract(path, events, request, target_pid):

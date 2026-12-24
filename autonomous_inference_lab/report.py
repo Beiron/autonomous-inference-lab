@@ -4,8 +4,9 @@ import argparse
 import json
 from pathlib import Path
 
+from .decisions import Phase, PhaseStats
 from .overhead import comparison, cost_line
-from .telemetry import Phase, PhaseStats, hypothesis, phase_report, value
+from .phases import hypothesis, phase_report, value
 
 
 def describe(config):
@@ -71,14 +72,32 @@ def diagnostics(row):
     return lines
 
 
-def report(folder, *, latest_only=False):
-    config = json.loads((folder / 'config.json').read_text())
-    lines = [f"# {config['window']:,}-token window · single-stream decode", '',
+def header(config):
+    return [f"# {config['window']:,}-token window · single-stream decode", '',
              f"Initial: {describe(config['initial'])}.", '',
              'Six replies per panel. Decode is measured from the first streamed content. '
              'Prefill uses input tokens divided by uncached time to first token.', '',
              '| Run | Decode tok/s | Prefill tok/s | Follow-up ms | Free MiB (min) | GPU busy % |',
              '|---|---:|---:|---:|---:|---:|']
+
+
+def decision_lines(row):
+    if row['state'] == 'checked':
+        results = ', '.join(f"{key}: {'pass' if ok else 'FAIL'}" for key, ok in row['checks'].items())
+        lines = ['- Quality smoke checks: ' + results]
+        if row.get('arithmetic'):
+            lines.append(f"- Arithmetic result: {row['arithmetic']}")
+        return lines
+    if row['state'] == 'skipped':
+        return ['- Diagnostic skipped: ' + row['reason']]
+    if row['state'] == 'decision':
+        return [f"- {describe(row['tested'])}: {row['reason']}."]
+    return []
+
+
+def report(folder, *, latest_only=False):
+    config = json.loads((folder / 'config.json').read_text())
+    lines = header(config)
     rates: list[float] = []
     decisions: list[str] = []
     detail: list[str] = []
@@ -106,15 +125,6 @@ def report(folder, *, latest_only=False):
             panel = folder / row['run']
             if (panel/'runner.json').is_file():
                 detail.append(cost_line(panel))
-        elif state == 'checked':
-            decisions.append('- Quality smoke checks: ' + ', '.join(f"{key}: {'pass' if ok else 'FAIL'}"
-                                                                   for key,ok in row['checks'].items()))
-            if row.get('arithmetic'):
-                decisions.append(f"- Arithmetic result: {row['arithmetic']}")
-        elif state == 'skipped':
-            decisions.append('- Diagnostic skipped: ' + row['reason'])
-        elif state == 'decision':
-            decisions.append(f"- {describe(row['tested'])}: {row['reason']}.")
         elif state == 'finished':
             if config.get('overhead'):
                 status = 'Overhead comparison complete. All panels retain the GPU watchdog.'
@@ -122,6 +132,8 @@ def report(folder, *, latest_only=False):
                     decisions.append(comparison(rates, config.get('monitored_first', False)))
             else:
                 status = f"Search complete. Provisional configuration: {describe(row['incumbent'])}."
+        else:
+            decisions.extend(decision_lines(row))
     return '\n'.join([*lines, '', *decisions, *detail, '', status, 'Not qualified or installed.'])
 
 

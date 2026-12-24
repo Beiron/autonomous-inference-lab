@@ -3,19 +3,21 @@ import signal
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock, patch
 from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
-from .decisions import Limits, Metrics, verdict
+from .decisions import Limits, Metrics, Phase, Settings, verdict
 from .panel import CODES, append, measure, stream
-from .report import report
+from .phases import Boundary, live_hint, summarize
 from .plot import curve
 from .progress import snapshot
-from .run import Settings, execute, prioritized, resume, search
-from .telemetry import Boundary, Phase, Trace, live_hint, summarize
+from .proposals import prioritized
+from .report import report
+from .run import execute, resume, search
 from .server import Device, activity, watch
+from .telemetry import Trace
 
 
 class LoopTests(unittest.TestCase):
@@ -63,8 +65,7 @@ class LoopTests(unittest.TestCase):
         base = Settings(12, 1)
         limits = Limits(self.metrics.peak_used, self.limits.free_mib)
         deep = dict(large_ms=10, pairs=[dict(before='D→H', after='H→D', submission='late', ms=8)])
-        with patch('os.cpu_count', return_value=16):
-            trials = list(prioritized(base, self.metrics, limits, deep))
+        trials = list(prioritized(base, self.metrics, limits, 16, deep))
         self.assertEqual(trials[0], replace(base, threads=10))
         self.assertTrue(all(c.cpu == 12 and c.depth <= 1 and c.ubatch == 512 for c in trials))
 
@@ -122,10 +123,10 @@ class LoopTests(unittest.TestCase):
         self.assertIsNone(stats[Phase.PREFILL].busy)
         self.assertIsNone(decode.rx_mib_s)
         control = replace(self.metrics, phases=stats)
-        self.assertEqual(next(prioritized(self.base, control, self.limits)).threads, 6)
-        self.assertEqual(next(prioritized(self.base, replace(control, min_free=800), self.limits)).value, 'q4_0')
+        self.assertEqual(next(prioritized(self.base, control, self.limits, 16)).threads, 6)
+        self.assertEqual(next(prioritized(self.base, replace(control, min_free=800), self.limits, 16)).value, 'q4_0')
         stats[Phase.DECODE] = replace(decode, thermal_limited=1)
-        self.assertFalse(list(prioritized(self.base, control, self.limits)))
+        self.assertFalse(list(prioritized(self.base, control, self.limits, 16)))
         faster = replace(self.metrics, decode=80)
         self.assertIn('inconclusive', verdict(self.metrics, faster, control))
 

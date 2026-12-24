@@ -45,6 +45,7 @@ esac
 
     def test_no_queries_without_opt_in_or_out_of_bounds(self):
         self.assertEqual(self.cli().returncode, 0)
+        self.assertEqual(self.cli('--ex').returncode, 2)
         for count in ('0', '101'):
             self.assertEqual(self.cli('--execute', '--repetitions', count).returncode, 2)
         self.assertFalse((self.root / 'calls').exists())

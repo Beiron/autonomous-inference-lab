@@ -4,16 +4,16 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from .decisions import Metrics, Phase, Settings
 from .host import Host, Thread, deltas
 from .observations import decode_evidence, gpu_energy, observations, percentile
+from .phases import phase_stats
 from .quality import Arithmetic, Checks, tool_check
-from .decisions import Metrics
 from .run import execute
-from .server import Device, Settings
-from .telemetry import Phase, phase_stats
-from types import SimpleNamespace
+from .server import Device
 
 
 class ObservationTests(unittest.TestCase):
@@ -89,6 +89,23 @@ class ObservationTests(unittest.TestCase):
             last = json.loads((args.out/'ledger.jsonl').read_text().splitlines()[-1])
             self.assertTrue(last['smoke_passed'])
             self.assertFalse(last['qualified'])
+
+    def test_offload_diagnostic_uses_winners_telemetry_not_trailing_control(self):
+        root = 'autonomous_inference_lab.run.'
+        with tempfile.TemporaryDirectory() as d, patch(root+'gpu', return_value=Device(900, 15100, 4, 600, 300)), \
+                patch(root+'sp.check_output', return_value='fixture'), patch(root+'run_panel') as panel:
+            args = SimpleNamespace(out=Path(d)/'placement', server='fixture', minutes=1, lengths=[4096],
+                                   vram_limit_mib=16000, min_free_mib=512, window=8192, trials=1,
+                                   theory='fixture', resume_from=None, diagnose=True, quality=False,
+                                   deep=False, offload_mib=230)
+            control = Metrics(60,2000,400,1600,14784,90)
+            win = replace(control, decode=75, phases={Phase.DECODE: phase_stats([dict(busy=55)]*10, 5, 23)})
+            panel.side_effect = [control, win, control, win, control, win]
+            execute(args, Settings(12,2))
+            rows = list(map(json.loads, (args.out/'ledger.jsonl').read_text().splitlines()))
+            self.assertEqual(rows[-2]['state'], 'profiled')
+            self.assertEqual(rows[-2]['settings']['cpu'], 11)
+            self.assertEqual(rows[-1]['incumbent'], rows[-2]['settings'])
 
     def test_wrong_call_is_not_executed(self):
         calls = []

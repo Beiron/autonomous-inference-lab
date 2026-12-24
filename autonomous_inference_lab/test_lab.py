@@ -1,10 +1,10 @@
 import json
 import os
-from datetime import datetime
-from pathlib import Path
 import tempfile
 import time
 import unittest
+from datetime import datetime
+from pathlib import Path
 
 from .lab import page, snapshot
 from .panel import append

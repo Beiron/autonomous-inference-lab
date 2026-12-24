@@ -1,9 +1,9 @@
 import unittest
 from dataclasses import replace
 
-from .decisions import Limits, Metrics, verdict
-from .offload import fits, sweep
-from .server import Settings
+from .decisions import Limits, Metrics, Settings, verdict
+from .offload import sweep
+from .proposals import fits
 
 
 class OffloadTests(unittest.TestCase):

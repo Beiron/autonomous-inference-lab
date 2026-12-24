@@ -70,7 +70,36 @@ def parse_profile(data: dict[str, Any], name: str) -> Profile:
     return profile
 
 
-def configure(args: Namespace, data: dict[str, Any]) -> None:
+@dataclass(frozen=True)
+class RunConfig:
+    server: Path
+    model: Path
+    draft: Path | None
+    out: Path
+    profile: str | None
+    theory: str
+    engram: bool
+    cpu: int
+    value_cache: str
+    vram_limit_mib: int
+    min_free_mib: int
+    window: int
+    lengths: tuple[int, ...]
+    trials: int
+    minutes: int
+    resume_from: Path | None
+    offload_mib: int | None
+    deep: bool
+    diagnose: bool
+    quality: bool
+    overhead: bool
+    monitored_first: bool
+    execute: bool
+    json: bool
+    library_dirs: tuple[Path, ...] = ()
+
+
+def configure(args: Namespace, data: dict[str, Any]) -> RunConfig:
     if args.profile:
         if args.server or args.model or args.draft:
             raise ValueError('do not mix --profile with explicit server, model or draft paths')
@@ -101,3 +130,5 @@ def configure(args: Namespace, data: dict[str, Any]) -> None:
         raise ValueError('provide a positive vram_limit_mib or --vram-limit-mib and positive min_free_mib')
     args.vram_limit_mib = min(cap, args.vram_limit_mib or cap)
     args.min_free_mib = reserve
+    args.lengths = tuple(args.lengths)
+    return RunConfig(**vars(args))

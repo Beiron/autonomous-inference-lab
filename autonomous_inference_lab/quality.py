@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from .decisions import Phase
 from .panel import CODES, append, prompts
-from .telemetry import Phase
 
 
 class Arithmetic(StrEnum):
@@ -47,7 +47,10 @@ def tool_check(api):
     messages = [dict(role='user', content='Call stock_count for SKU B42. Then reply with only the count.')]
     body = dict(messages=messages, temperature=0, max_tokens=96, tools=[tool],
                 chat_template_kwargs=dict(enable_thinking=False))
-    message = api('v1/chat/completions', body)['choices'][0]['message']
+    choice = api('v1/chat/completions', body)['choices'][0]
+    if choice.get('finish_reason') == 'length':
+        return False
+    message = choice['message']
     calls = message.get('tool_calls') or []
     if len(calls) != 1:
         return False
@@ -60,8 +63,10 @@ def tool_check(api):
         return False
     # Never execute generated code or call a real tool.
     messages.extend([message, dict(role='tool', tool_call_id=call['id'], content='{"count":37}')])
-    reply = api('v1/chat/completions', body)['choices'][0]['message']
-    return (reply.get('content') or '').strip() == '37' and not reply.get('tool_calls')
+    choice = api('v1/chat/completions', body)['choices'][0]
+    reply = choice['message']
+    return (choice.get('finish_reason') != 'length' and not reply.get('tool_calls')
+            and (reply.get('content') or '').strip() == '37')
 
 
 def check(api, window, target, folder, trace):

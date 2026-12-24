@@ -6,6 +6,17 @@ from enum import StrEnum
 
 
 @dataclass(frozen=True)
+class Settings:
+    cpu: int
+    depth: int
+    key: str = 'q8_0'
+    value: str = 'q8_0'
+    threads: int = 8
+    batch: int = 2048
+    ubatch: int = 512
+
+
+@dataclass(frozen=True)
 class Limits:
     used_mib: int
     free_mib: int

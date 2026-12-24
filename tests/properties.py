@@ -3,12 +3,11 @@
 import unittest
 from dataclasses import replace
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from autonomous_inference_lab.decisions import Limits, Metrics, verdict
+from autonomous_inference_lab.decisions import Limits, Metrics, Settings, verdict
 from autonomous_inference_lab.run import search
-from autonomous_inference_lab.server import Settings
-
 
 rates = st.integers(min_value=1, max_value=10000)
 counts = st.integers(min_value=0, max_value=100000)
