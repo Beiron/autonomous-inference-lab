@@ -135,6 +135,7 @@ function results(p){
  $('results').hidden=!quality&&!a.replies&&a.codes==null;
  $('headline').textContent=quality?'Quality checks · separate from timing':(p.deep||p.name.includes('-diagnostic-'))?'Diagnostic only · excluded from ranking':'Inference · '+(a.replies||0)+'/6 replies';
  const facts=quality?[]:[['First token · uncached',num(a.uncached_s,2)+' s'],['Retrieval',num(a.codes)+'/3'],['Generated tokens',num(a.tokens)],['Prompt reuse',num(a.reuse_pct,1)+'%'],['MTP accepted',num(a.draft_pct,1)+'%'],['GPU energy · est.',num(a.gpu_j_per_token,2)+' J/token'],['Text gaps · p50 / p95 / p99',[a.gap_p50,a.gap_p95,a.gap_p99].map(x=>num(x,1)).join(' / ')+' ms'],['Decode range',num(a.tps_low,1)+'–'+num(a.tps_high,1)+' tok/s']];
+ if(p.sampled_replies!=null)facts.push(['Decodes sampled',`${p.sampled_replies}/6`]);
  if(p.host)facts.push(['Median host probe',num(p.host.host_probe_ms,2)+' ms'],['Peak server RSS',num(p.host.rss_mib)+' MiB']);
  $('facts').replaceChildren(...facts.map(([label,v])=>{const el=document.createElement('small'),b=document.createElement('b');el.textContent=label;b.textContent=v;el.append(b);return el}));
  $('checks').replaceChildren(...checks.map(([name,pass])=>{const div=document.createElement('div'),b=document.createElement('b');b.className=pass?'':'fail';b.textContent=pass?'Pass':'Fail';div.append(b,` · ${name}`);return div}));
@@ -225,7 +226,7 @@ function render(){
  $('tiles').innerHTML=[['Decode',num(p.decode,1),'tok/s'],['Prefill',num(p.prefill),'tok/s'],['Follow-up',num(p.follow),'ms'],['Minimum free VRAM',num(p.free),'MiB']].map(([k,v,u])=>`<div><small>${k}</small><strong>${v} <span>${u}</span></strong></div>`).join('');
  $('legend').textContent=p.points.length&&!p.phases.length&&!p.points.some(r=>r[1])?'Legacy run · GPU samples only':'';
  $('sample').hidden=!p.points.length;
- $('hint').textContent=p.status==='invalid'?'Stopped before completion. This experiment is excluded from comparisons.':p.hint?'Live hypothesis: '+p.hint:p.status==='running'?'Live · waiting for a full measurement':data.demo?'':p.insight||'';
+ $('hint').textContent=p.status==='invalid'?'Stopped. '+(p.insight||'This experiment is excluded from comparisons.'):p.hint?'Live · '+p.hint:p.status==='running'?'Live · waiting for a full measurement':data.demo?'':p.insight||'';
  $('play').disabled=p.points.length<2||p.status==='running';$('scrub').disabled=!p.points.length;$('scrub').max=Math.max(0,p.points.length-1);
  const recorded=data.panels.find(item=>item.deep);
  $('openTrace').hidden=!recorded||!!p.deep;

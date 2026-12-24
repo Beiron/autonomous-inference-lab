@@ -12,7 +12,7 @@ class ProbeCostTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         probe = self.root / 'nvidia-smi'
-        probe.write_text(r'''#!/bin/sh
+        probe.write_text(r"""#!/bin/sh
 case "$*" in
     --query-gpu=memory.used,*clocks.mem\ --format=csv,noheader,nounits) echo gpu >> "$PATH/calls" ;;
     '--query-compute-apps=pid --format=csv,noheader')
@@ -22,12 +22,17 @@ case "$*" in
         if [ -f "$PATH/fail" ]; then exit 1; fi ;;
     *) exit 2 ;;
 esac
-''')
+""")
         probe.chmod(0o700)
 
     def cli(self, *args):
-        return sp.run([sys.executable, '-B', '-m', 'autonomous_inference_lab.probe_cost', *args],
-                      env={'PATH': str(self.root)}, capture_output=True, text=True, timeout=10)
+        return sp.run(
+            [sys.executable, '-B', '-m', 'autonomous_inference_lab.probe_cost', *args],
+            env={'PATH': str(self.root)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
 
     def test_only_aggregate_costs_for_each_query(self):
         result = self.cli('--execute', '--repetitions', '3')

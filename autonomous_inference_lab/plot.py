@@ -22,6 +22,23 @@ def curve(folder):
     return config, points
 
 
+def caption(text, config, height):
+    c = config['initial']
+    text(
+        70,
+        height - 139,
+        f'KV: {c["key"]} / {c["value"]}   ·   CPU experts: {c["cpu"]} layers   ·   MTP depth: {c["depth"]}',
+        33,
+    )
+    text(
+        70,
+        height - 76,
+        '6 × 256 tokens per length. Cached synthetic log. Single stream. Prefill excluded.',
+        31,
+        '#b4c6db',
+    )
+
+
 def plot(folder, title, output):
     from PIL import Image, ImageDraw, ImageFont
 
@@ -37,16 +54,20 @@ def plot(folder, title, output):
         draw.text((x, y), label, font=font, fill=colour, anchor='lt')
 
     text(70, 55, title, 54)
-    text(70, 145, f"Input tokens vs. median decode speed  /  {config['window']:,}-token window", 40, '#b4c6db')
+    text(
+        70,
+        145,
+        f'Input tokens vs. median decode speed  /  {config["window"]:,}-token window',
+        40,
+        '#b4c6db',
+    )
     scale = 915 / max(speed for _, speed in points)
     for index, (size, speed) in enumerate(points):
         y = 245 + index * 94
         text(70, y, f'{size:,}', 40)
-        draw.rounded_rectangle((322, y, 322+speed*scale, y+46), 7, fill='#48dec1')
+        draw.rounded_rectangle((322, y, 322 + speed * scale, y + 46), 7, fill='#48dec1')
         text(1277, y, f'{speed:.1f} tok/s', 39)
-    c = config['initial']
-    text(70, height-139, f"KV: {c['key']} / {c['value']}   ·   CPU experts: {c['cpu']} layers   ·   MTP depth: {c['depth']}", 33)
-    text(70, height-76, '6 × 256 tokens per length. Cached synthetic log. Single stream. Prefill excluded.', 31, '#b4c6db')
+    caption(text, config, height)
     with output.open('xb') as f:
         image.save(f, format='PNG')
 

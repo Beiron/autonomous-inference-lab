@@ -7,10 +7,18 @@ from autonomous_inference_lab.overhead_report import parse_block, summarize
 
 class OverheadReport(unittest.TestCase):
     def setUp(self):
-        rates = [[98, 101, 102], [98, 100, 102], [98, 99, 102],
-                 [97, 100, 101], [96, 100, 100], [95, 100, 99]]
-        self.blocks = [parse_block(json.dumps(dict(folder=str(i), order='BMB' if i < 3 else 'MBM', rates=r)))
-                       for i, r in enumerate(rates)]
+        rates = [
+            [98, 101, 102],
+            [98, 100, 102],
+            [98, 99, 102],
+            [97, 100, 101],
+            [96, 100, 100],
+            [95, 100, 99],
+        ]
+        self.blocks = [
+            parse_block(json.dumps(dict(folder=str(i), order='BMB' if i < 3 else 'MBM', rates=r)))
+            for i, r in enumerate(rates)
+        ]
 
     def test_known_one_sided_limits(self):
         for blocks in (self.blocks, self.blocks[::-1]):
@@ -21,7 +29,12 @@ class OverheadReport(unittest.TestCase):
 
     def test_unbalanced_reused_and_partial_runs_do_not_get_limits(self):
         first, *rest = self.blocks
-        for blocks in (rest, [first, *self.blocks], [rest[0], *rest], [replace(first, order='MBM'), *rest]):
+        for blocks in (
+            rest,
+            [first, *self.blocks],
+            [rest[0], *rest],
+            [replace(first, order='MBM'), *rest],
+        ):
             with self.assertRaises(ValueError):
                 summarize(blocks)
 

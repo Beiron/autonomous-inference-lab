@@ -20,7 +20,7 @@ make verify
 make test-ui
 ```
 
-`make verify` runs the offline suite, generated comparison and memory cases, Ruff, mypy and Git whitespace checks. Mypy checks all production modules, including untyped function bodies. Configuration and comparison rules also use strict mode. Architecture checks restrict imports in `decisions.py` and ensure loading the dashboard does not load the execution stack. `make test-ui` checks candidate selection and replay in Chromium. CI runs both commands after installing dependencies.
+`make verify` runs the offline suite, generated comparison and memory cases, Ruff formatting and lint checks, mypy and Git whitespace checks. Run `.venv/bin/python -m ruff format .` to apply the 100-column formatting policy. Mypy checks all production modules, including untyped function bodies. Configuration and comparison rules also use strict mode. Architecture checks restrict imports in `decisions.py` and ensure loading the dashboard does not load the execution stack. `make test-ui` checks candidate selection and replay in Chromium. CI runs both commands after installing dependencies.
 
 ## Dashboard
 
@@ -59,6 +59,18 @@ The report compares monitored and baseline decode rates, averaging the two outer
 The watchdog targets one sample start every 500 ms, including probe time. If a probe overruns, the next cycle starts immediately without replaying missed polls. To measure query cost separately, run `python3 -B -m autonomous_inference_lab.probe_cost --execute --repetitions 30` outside an experiment. The result is CPU time and wall latency per command, not model slowdown.
 
 For six independent blocks, run `python3 -B -m autonomous_inference_lab.overhead_report BATCH_LEDGER`. This is a separate JSONL file with one row per block, for example `{"folder":"run-1","order":"BMB","rates":[54.2,53.8,54.1]}`. Use unrounded client medians in execution order, three BMB and three MBM blocks (B = baseline, M = monitored). Positive slowdown means slower monitored decode. The two one-sided limits are not a two-sided 95% interval. The report does not verify that separate blocks used the same workload or qualify a result.
+
+## Experiment integrity
+
+Each completed timing panel must contain one uncached retrieval and six cached follow-ups of 256 tokens each. The audit excludes warmup. It checks prompt and cache balances, timings, draft counts and the ordered phase boundaries. Invalid evidence stops the panel before comparison. The report lists total input, processed and cached tokens. Of the 1,536 follow-up tokens, 1,530 count toward decode after excluding the first token of each reply.
+
+`sampled_replies` counts replies with at least one aligned decode sample, not the percentage of elapsed time covered. A short reply can fall between polls. Sparse sampling produces a warning; absent GPU activity data still fails the watchdog checks. A valid timing panel is not proof of answer quality.
+
+The local `config.json` includes a workload version and a comparison key derived from the runtime, kernel, CPU architecture and logical count, GPU and driver report, power limit, engine version, library locations and input file stamps. Split GGUF files are checked by shard. File stamps use paths, sizes and modification times, not content hashes. Touching a file can prevent a match; preserving those attributes can hide changed bytes. The key does not identify a physical machine or verify the loaded libraries. Keep the whole configuration private.
+
+Add `--history` to both the plan and execution of a new search with a positive trial count. The runner examines the 20 newest sibling `auto-YYYYMMDD-HHMMSS` directories. It checks the comparison key, workload version, initial settings, input lengths, memory limits, window and embedding mode. It ignores incompatible, incomplete, resumed, profiled and failed searches, offload sweeps and overhead comparisons. A smoke failure disqualifies the run from history.
+
+The runner rechecks recorded decisions. For the same starting settings, a repeat-confirmed win gets priority. Two rejections without a win move an option later. Ties keep the existing order. History can only reorder eligible choices, not add one, skip safety checks or replace fresh measurements. The private configuration records the signals used. Without `--history` the runner does not scan past runs.
 
 ## Interpreting results
 
@@ -124,7 +136,7 @@ This returns a version 1 `plan` object. Check the input lengths, memory limits, 
 python3 -B -m autonomous_inference_lab.progress "$out" --once --json
 ```
 
-A version 1 `status` object reports `starting`, `running`, `stale`, `invalid` or `finished`. Exit code 0 means the query succeeded. Exit code 2 means invalid arguments or unreadable status. Wait for the run configuration to appear before the first query. Check the runner's exit code separately. `stale` means no recent heartbeat, not confirmed termination. `stop_requested` only records a request. Never automatically retry a failed or stale run.
+A version 1 `status` object reports `starting`, `running`, `stale`, `invalid` or `finished`. Exit code 0 means the query succeeded. Exit code 2 means invalid arguments or unreadable status. Wait for the run configuration to appear before the first query. Check the runner's exit code separately. `stale` means no recent heartbeat, not confirmed termination. `stop_requested` only records a request. Never automatically retry a failed or stale run. Invalid panels provide a `failure` code and fixed `advice` instead of raw exception text. If shutdown takes more than five seconds, the monitor reports `phase: shutdown` while waiting. The measurement budget does not force termination: graceful shutdown can take up to 120 additional seconds, and profiler cleanup can add time.
 
 `measurements` excludes diagnostic timings. `incumbent` is provisional and `smoke_passed` can be null. A completed search is never a quality qualification. Inspect the local summary for comparison reasons. The interface omits full paths, private notes and raw replies, but filenames and performance measurements may still be sensitive.
 
@@ -135,7 +147,7 @@ Run `python3 -B -m autonomous_inference_lab.progress` in another terminal. It fo
 - `python3 -B -m autonomous_inference_lab.report "$out"` reports progress from complete ledger records. `summary.md` is written on normal exit or a handled panel error. No raw text is included in the summary.
 - `python3 -B -m autonomous_inference_lab.plot "$out" 'Model and GPU name' "$out/curve.png"` creates a chart if all curve panels in that directory share the same control. Requires Pillow and Open Sans. Use measured model and hardware names. It does not combine partial curves across restarts.
 - `touch "$out/STOP"` requests graceful cancellation. The watchdog samples GPU memory, power limit and competing compute processes about twice a second. Limits are sampled, not hard reservations. It sends SIGINT only to the server it started. If graceful shutdown times out, inspect the process before retrying. Do not force-kill it during a batch.
-- To resume after an interruption, investigate the cause and use the same arguments with `--resume-from OLD_DIRECTORY` and a **new** `--out`. The time and trial budgets apply anew. Completed shorter lengths and judged candidates are skipped. The target control and any unfinished comparison are rerun from scratch. Use the same model files and runtime; paths and version are checked, not weight hashes. Never resume from an untrusted ledger.
+- To resume after an interruption, investigate the cause and use the same arguments with `--resume-from OLD_DIRECTORY` and a **new** `--out`. The time and trial budgets apply anew. Completed shorter lengths and judged candidates are skipped. The target control and any unfinished comparison are rerun from scratch. Use the same model files and runtime. Resume requires the same workload version and environment record. Older unversioned runs can be inspected but require a new search. Never resume from an untrusted ledger.
 - The phase hypothesis prioritizes a trial before the fallback sequence of expert placement, MTP depth, V cache precision, microbatch or thread count in `proposals.py`. A candidate must exceed **both** adjacent controls by more than 3% in decode, keep prefill and follow-up latency within 3% of the stronger controls and preserve memory headroom up to 1 GiB. Repeat wins between controls before retaining them. Stop after three misses, exhausted choices or the budget. This is a local search, not an exhaustive optimum. A Q4 V-cache trial is a lossy hypothesis, not a quality-equivalent result.
 - Review utilization below 60% on mixed CPU/GPU runs. A CPU expert bottleneck can leave the GPU waiting. Inspect sustained clocks, memory and outputs. No load-time memory cap can guarantee stability between samples. Invalid panels do not establish an improvement.
 - `python3 -B -m autonomous_inference_lab.inference_panel PATH_TO_PANEL_JSONL --window 131072` checks a single panel and prints aggregate measurements. Do not pass the run-level ledger here.

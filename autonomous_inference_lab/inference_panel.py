@@ -48,8 +48,17 @@ def parse_sample(row, window):
     if draft is not None or accepted is not None:
         if count(accepted) > count(draft):
             raise ValueError('accepted more tokens than drafted')
-    return Sample(row['tag'], tokens, cached, generated, timing(row['ttft']),
-                  timing(row['tps']), found, draft, accepted)
+    return Sample(
+        row['tag'],
+        tokens,
+        cached,
+        generated,
+        timing(row['ttft']),
+        timing(row['tps']),
+        found,
+        draft,
+        accepted,
+    )
 
 
 def panel_line(probe, replies, output):
@@ -65,8 +74,10 @@ def panel_line(probe, replies, output):
     acceptance = '—'
     if drafts and all(r.drafted is not None for r in replies):
         acceptance = f'{sum(r.accepted for r in replies) / drafts:.1%}'
-    return (f'| {probe.tokens:,} | {median(speeds):.2f} ({min(speeds):.2f}–{max(speeds):.2f}) '
-            f'| {probe.ttft:.3f} | {follow:.4f} | {reuse:.1%} | {acceptance} | {probe.found}/3 |')
+    return (
+        f'| {probe.tokens:,} | {median(speeds):.2f} ({min(speeds):.2f}–{max(speeds):.2f}) '
+        f'| {probe.ttft:.3f} | {follow:.4f} | {reuse:.1%} | {acceptance} | {probe.found}/3 |'
+    )
 
 
 def report(lines, window, output=256):
@@ -77,10 +88,13 @@ def report(lines, window, output=256):
         samples = samples[1:]
     if not samples or len(samples) % 7:
         raise ValueError('empty or incomplete panel')
-    rows = ['| Input target | Median decode tok/s (range) | Uncached TTFT s | Median follow-up s | '
-            'Prefix reused | Draft accepted | Codes found |', '|---:|---:|---:|---:|---:|---:|---:|']
+    rows = [
+        '| Input target | Median decode tok/s (range) | Uncached TTFT s | Median follow-up s | '
+        'Prefix reused | Draft accepted | Codes found |',
+        '|---:|---:|---:|---:|---:|---:|---:|',
+    ]
     for i in range(0, len(samples), 7):
-        rows.append(panel_line(samples[i], samples[i+1:i+7], output))
+        rows.append(panel_line(samples[i], samples[i + 1 : i + 7], output))
     return '\n'.join(rows)
 
 

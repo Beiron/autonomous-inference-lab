@@ -30,6 +30,7 @@ def counters(path):
 
 class Target:
     """The server is a grandchild of nsys. Never signal a launcher or a reused PID."""
+
     def __init__(self, pid):
         self.pid = pid
         self.fd = os.pidfd_open(pid)
@@ -47,12 +48,20 @@ class Target:
 
 
 def environment():
-    return {k: os.environ[k] for k in ('HOME','PATH','LD_LIBRARY_PATH') if k in os.environ} | {'LC_ALL':'C'}
+    return {k: os.environ[k] for k in ('HOME', 'PATH', 'LD_LIBRARY_PATH') if k in os.environ} | {
+        'LC_ALL': 'C'
+    }
 
 
 def nsys(session, action, log, *args):
-    sp.run(['nsys', action, '--session='+session, *args], env=environment(), stdout=log, stderr=log,
-           timeout=90, check=True)
+    sp.run(
+        ['nsys', action, '--session=' + session, *args],
+        env=environment(),
+        stdout=log,
+        stderr=log,
+        timeout=90,
+        check=True,
+    )
 
 
 @contextmanager
@@ -60,10 +69,21 @@ def launched(cmd, folder, log, session):
     if not session:
         yield sp.Popen(cmd, stdout=log, stderr=log)
         return
-    pidfile = folder/'target.pid'
+    pidfile = folder / 'target.pid'
     # The shell records its PID and immediately replaces itself with the server.
-    args = ['nsys','launch','--session-new='+session,'--trace=cuda','--cuda-graph-trace=node',
-            '/bin/sh','-c','echo $$ > "$1"; shift; exec "$@"','sh',str(pidfile),*cmd]
+    args = [
+        'nsys',
+        'launch',
+        '--session-new=' + session,
+        '--trace=cuda',
+        '--cuda-graph-trace=node',
+        '/bin/sh',
+        '-c',
+        'echo $$ > "$1"; shift; exec "$@"',
+        'sh',
+        str(pidfile),
+        *cmd,
+    ]
     launcher = sp.Popen(args, env=environment(), stdout=log, stderr=log)
     target = None
     try:
@@ -73,7 +93,7 @@ def launched(cmd, folder, log, session):
                 break
             if launcher.poll() is not None:
                 break
-            time.sleep(.1)
+            time.sleep(0.1)
         if not target:
             raise RuntimeError('Nsight server launch failed')
         yield target
@@ -88,19 +108,46 @@ def launched(cmd, folder, log, session):
         launcher.wait(timeout=60)
 
 
+def start_perf(proc, folder, log):
+    events = ','.join(e + ':u' for e in PERF_EVENTS)
+    return sp.Popen(
+        [
+            'perf',
+            'stat',
+            '-x',
+            ';',
+            '-e',
+            events,
+            '-p',
+            str(proc.pid),
+            '-o',
+            str(folder / 'perf.txt'),
+        ],
+        env=environment(),
+        stdout=log,
+        stderr=log,
+    )
+
+
 def capture(api, session, folder, proc, log):
     def profiled(route, body=None, *, index=-1):
         if route != 'completion' or index != TRACE_REQUEST:
             return api(route, body, index=index)
-        nsys(session, 'start', log, '--sample=process-tree', '--cpuctxsw=process-tree',
-             '--sampling-period=16000000', '--backtrace=none', '--export=sqlite',
-             '--output='+str((folder/'inference').resolve()))
+        nsys(
+            session,
+            'start',
+            log,
+            '--sample=process-tree',
+            '--cpuctxsw=process-tree',
+            '--sampling-period=16000000',
+            '--backtrace=none',
+            '--export=sqlite',
+            '--output=' + str((folder / 'inference').resolve()),
+        )
         try:
-            events = ','.join(e+':u' for e in PERF_EVENTS)
-            perf = sp.Popen(['perf','stat','-x',';','-e',events,'-p',str(proc.pid),'-o',str(folder/'perf.txt')],
-                            env=environment(), stdout=log, stderr=log)
+            perf = start_perf(proc, folder, log)
             try:
-                time.sleep(.2)
+                time.sleep(0.2)
                 if perf.poll() is not None:
                     raise RuntimeError('perf failed to attach')
                 return api(route, body, index=index)
@@ -111,14 +158,15 @@ def capture(api, session, folder, proc, log):
         finally:
             if proc.poll() is None:
                 nsys(session, 'stop', log)
+
     return profiled
 
 
 def analyze(folder, trace):
-    data = extract(folder/'inference.sqlite', trace.events, TRACE_REQUEST, trace.pid)
-    data['perf'] = counters(folder/'perf.txt')
+    data = extract(folder / 'inference.sqlite', trace.events, TRACE_REQUEST, trace.pid)
+    data['perf'] = counters(folder / 'perf.txt')
     groups = data.pop('cpu_samples')
-    (folder/'cpu-gaps.json').write_text(json.dumps(groups))
+    (folder / 'cpu-gaps.json').write_text(json.dumps(groups))
     data['dot_samples'] = {
         side: dict(dot=counts.get('GGML dot products', 0), total=sum(counts.values()))
         for side, counts in groups.items()

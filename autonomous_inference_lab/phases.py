@@ -38,10 +38,20 @@ def phase_stats(rows: list[dict[str, Any]], cores: float | None, seconds: float)
         known = [r[key] for r in rows if r.get(key) is not None]
         return sum(known) if known else None
 
-    return PhaseStats(seconds, cores, len(rows), aggregate(rows, 'busy'), aggregate(rows, 'memory_busy'),
-                      aggregate(rows, 'watts'), aggregate(rows, 'clock'), aggregate(rows, 'temperature'),
-                      aggregate(rows, 'rx_mib_s'), aggregate(rows, 'tx_mib_s'),
-                      flags('power_limited'), flags('thermal_limited'))
+    return PhaseStats(
+        seconds,
+        cores,
+        len(rows),
+        aggregate(rows, 'busy'),
+        aggregate(rows, 'memory_busy'),
+        aggregate(rows, 'watts'),
+        aggregate(rows, 'clock'),
+        aggregate(rows, 'temperature'),
+        aggregate(rows, 'rx_mib_s'),
+        aggregate(rows, 'tx_mib_s'),
+        flags('power_limited'),
+        flags('thermal_limited'),
+    )
 
 
 def aggregate(rows: list[dict[str, Any]], key: str) -> float | None:
@@ -61,8 +71,15 @@ class Hint(StrEnum):
 
 
 def hybrid_signal(stats: PhaseStats | None, cpu_layers: int) -> bool:
-    return bool(stats and stats.samples >= 3 and stats.busy is not None and stats.busy < 75
-                and cpu_layers and stats.cpu_cores is not None and stats.cpu_cores >= 1)
+    return bool(
+        stats
+        and stats.samples >= 3
+        and stats.busy is not None
+        and stats.busy < 75
+        and cpu_layers
+        and stats.cpu_cores is not None
+        and stats.cpu_cores >= 1
+    )
 
 
 def hypothesis(stats: PhaseStats | None, cpu_layers: int, free: int) -> Hint:
@@ -84,7 +101,9 @@ def live_hint(samples: list[dict[str, Any]], cpu_layers: int) -> str:
     if phase not in (Phase.DECODE, Phase.PREFILL):
         return ''
     rows = [r for r in samples if r['phase'] == phase][-10:]
-    stats = phase_stats(rows, aggregate(rows, 'cpu_cores'), rows[-1]['elapsed']-rows[0]['elapsed'])
+    stats = phase_stats(
+        rows, aggregate(rows, 'cpu_cores'), rows[-1]['elapsed'] - rows[0]['elapsed']
+    )
     return f'{phase} · last {len(rows)} samples: {hypothesis(stats, cpu_layers, min(r["free"] for r in rows))}'
 
 
@@ -93,11 +112,29 @@ def value(number: float | None) -> str:
 
 
 def phase_report(stats: dict[str, dict[str, Any]]) -> str:
-    lines = ['Stage | Total s | CPU cores | GPU % | Mem busy % | W | MHz | °C | PCIe RX/TX MiB/s | Power/heat flags | Samples',
-             '---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:']
+    lines = [
+        'Stage | Total s | CPU cores | GPU % | Mem busy % | W | MHz | °C | PCIe RX/TX MiB/s | Power/heat flags | Samples',
+        '---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:',
+    ]
     for phase, s in stats.items():
-        columns = [s['seconds'], s['cpu_cores'], s['busy'], s['memory_busy'], s['watts'], s['clock'], s['temperature']]
-        lines.append(' | '.join([phase, *map(value, columns),
-                                f"{value(s['rx_mib_s'])}/{value(s['tx_mib_s'])}",
-                                f"{value(s['power_limited'])}/{value(s['thermal_limited'])}", str(s['samples'])]))
+        columns = [
+            s['seconds'],
+            s['cpu_cores'],
+            s['busy'],
+            s['memory_busy'],
+            s['watts'],
+            s['clock'],
+            s['temperature'],
+        ]
+        lines.append(
+            ' | '.join(
+                [
+                    phase,
+                    *map(value, columns),
+                    f'{value(s["rx_mib_s"])}/{value(s["tx_mib_s"])}',
+                    f'{value(s["power_limited"])}/{value(s["thermal_limited"])}',
+                    str(s['samples']),
+                ]
+            )
+        )
     return '\n'.join(lines)

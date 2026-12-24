@@ -9,10 +9,13 @@ from .lab import make_server
 
 class DashboardIsolation(unittest.TestCase):
     def test_demo_cannot_select_local_data(self):
-        with patch('autonomous_inference_lab.lab.settings') as settings, patch('autonomous_inference_lab.lab.snapshot') as snapshot:
+        with (
+            patch('autonomous_inference_lab.lab.settings') as settings,
+            patch('autonomous_inference_lab.lab.snapshot') as snapshot,
+        ):
             with make_server(0, demo_only=True) as server:
                 self.assertEqual(server.server_address[0], '127.0.0.1')
-                thread = threading.Thread(target=server.serve_forever, args=(.01,))
+                thread = threading.Thread(target=server.serve_forever, args=(0.01,))
                 thread.start()
                 client = HTTPConnection(*server.server_address, timeout=3)
                 try:

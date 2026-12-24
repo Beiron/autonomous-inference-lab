@@ -53,7 +53,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply({'choices': [dict(message=dict(content='37'), finish_reason='length')]})
         elif body.get('tools'):
             call = dict(id='test', function=dict(name='stock_count', arguments='{"sku":"B42"}'))
-            self.reply({'choices': [dict(message=dict(tool_calls=[call]), finish_reason='tool_calls')]})
+            self.reply(
+                {'choices': [dict(message=dict(tool_calls=[call]), finish_reason='tool_calls')]}
+            )
         else:
             content = message['content']
             answer = 'READY' if 'READY' in content else '97.20' if 'tax' in content else '35'
@@ -64,26 +66,35 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
         count, n = len(body['prompt']), body['n_predict']
-        text = {8: 'OK', 64: 'QZ5716 HW8429 TP3207'}.get(n, ' '.join(f'fixture{i}' for i in range(80)))
+        text = {8: 'OK', 64: 'QZ5716 HW8429 TP3207'}.get(
+            n, ' '.join(f'fixture{i}' for i in range(80))
+        )
         winner = args.m.endswith('winner.gguf')
         if winner and args.ctv == 'q8_0':
-            time.sleep(.06)
+            time.sleep(0.06)
         self.event(dict(content=text, stop=False))
         if args.m.endswith('broken.gguf') and n == 256:
             return
         if args.m.endswith('stop.gguf') and n == 256:
-            (Path(os.environ['TEST_OUT'])/'STOP').touch()
+            (Path(os.environ['TEST_OUT']) / 'STOP').touch()
             time.sleep(4)
-        interrupted = Path.home()/'interrupted'
-        if args.m.endswith('resume.gguf') and args.ctv == 'q4_0' and n == 256 and not interrupted.exists():
+        interrupted = Path.home() / 'interrupted'
+        if (
+            args.m.endswith('resume.gguf')
+            and args.ctv == 'q4_0'
+            and n == 256
+            and not interrupted.exists()
+        ):
             interrupted.touch()
             return
         slower = (args.ctv == 'q4_0') != winner
-        time.sleep(.20 if slower else .10)
+        time.sleep(0.20 if slower else 0.10)
         cached = count - 30 if n == 256 else 0
         if cached and args.m.endswith('drift.gguf'):
-            cached -= int((Path(args.m).parent/'first-panel').exists())
-        timing = dict(cache_n=cached, prompt_n=count-cached, predicted_n=n, predicted_per_second=50)
+            cached -= int((Path(args.m).parent / 'first-panel').exists())
+        timing = dict(
+            cache_n=cached, prompt_n=count - cached, predicted_n=n, predicted_per_second=50
+        )
         self.event(dict(stop=True, tokens_evaluated=count, timings=timing))
 
     def event(self, data):
@@ -106,14 +117,14 @@ if __name__ == '__main__':
     args, _ = parser.parse_known_args()
     key = Path(args.api_key_file).read_text().strip()
     with HTTPServer((args.host, args.port), Handler) as server:
-        pid_file = Path(args.m).parent/'compute'
+        pid_file = Path(args.m).parent / 'compute'
         if not args.m.endswith('invisible.gguf'):
             pid_file.write_text(str(os.getpid()))
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             if args.m.endswith('drift.gguf'):
-                (Path(args.m).parent/'first-panel').touch()
+                (Path(args.m).parent / 'first-panel').touch()
             print('fixture stopped', flush=True)
         finally:
             pid_file.unlink(missing_ok=True)

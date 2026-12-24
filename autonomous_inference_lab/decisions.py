@@ -1,7 +1,7 @@
 """Pure benchmark comparisons and memory admission. No hardware or filesystem access."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 
@@ -35,6 +35,7 @@ class Phase(StrEnum):
     DECODE = 'decode'
     GAP = 'between-requests'
     QUALITY = 'quality'
+    SHUTDOWN = 'shutdown'
     DONE = 'done'
 
 
@@ -55,6 +56,24 @@ class PhaseStats:
 
 
 @dataclass(frozen=True)
+class PanelAudit:
+    valid: bool
+    errors: tuple[str, ...]
+    warnings: tuple[str, ...]
+    requests: int
+    input_tokens: int | None
+    cached_tokens: int | None
+    processed_tokens: int | None
+    retrieval_tokens: int | None
+    reply_tokens: int | None
+    decode_tokens: int | None
+    gpu_samples: int
+    transition_samples: int
+    decode_samples: int
+    sampled_replies: int
+
+
+@dataclass(frozen=True)
 class Metrics:
     decode: float
     prefill: float
@@ -66,22 +85,47 @@ class Metrics:
     observations: dict[str, object] | None = None
     host: dict[str, object] | None = None
     deep: dict[str, object] | None = None
+    audit: PanelAudit | None = None
 
 
-def verdict(before: Metrics, trial: Metrics, after: Metrics) -> str:
+class Verdict(StrEnum):
+    INVALID = 'invalid measurement; inconclusive'
+    LIMITED = 'clock limit during decode; inconclusive'
+    NO_GAIN = 'no clear decode gain'
+    PREFILL = 'prefill regression'
+    FOLLOW_UP = 'follow-up regression'
+    HEADROOM = 'less memory headroom'
+    WIN = 'provisional improvement'
+
+
+@dataclass(frozen=True)
+class Comparison:
+    tested: Settings
+    reason: Verdict
+    incumbent: Settings
+
+
+@dataclass(frozen=True)
+class RunResult:
+    incumbent: Settings
+    smoke_passed: bool | None = None
+    qualified: bool = field(default=False, init=False)
+
+
+def verdict(before: Metrics, trial: Metrics, after: Metrics) -> Verdict:
     for run in (before, trial, after):
         values = (run.decode, run.prefill, run.follow_ms, run.min_free)
         if any(not math.isfinite(value) or value <= 0 for value in values):
-            return 'invalid measurement; inconclusive'
+            return Verdict.INVALID
         decode = (run.phases or {}).get(Phase.DECODE)
         if decode and (decode.thermal_limited or decode.power_limited):
-            return 'clock limit during decode; inconclusive'
+            return Verdict.LIMITED
     if trial.decode <= max(before.decode, after.decode) * 1.03:
-        return 'no clear decode gain'
-    if trial.prefill < max(before.prefill, after.prefill) * .97:
-        return 'prefill regression'
+        return Verdict.NO_GAIN
+    if trial.prefill < max(before.prefill, after.prefill) * 0.97:
+        return Verdict.PREFILL
     if trial.follow_ms > min(before.follow_ms, after.follow_ms) * 1.03:
-        return 'follow-up regression'
-    if trial.min_free < min(1024, min(before.min_free, after.min_free) * .97):
-        return 'less memory headroom'
-    return 'provisional improvement'
+        return Verdict.FOLLOW_UP
+    if trial.min_free < min(1024, min(before.min_free, after.min_free) * 0.97):
+        return Verdict.HEADROOM
+    return Verdict.WIN

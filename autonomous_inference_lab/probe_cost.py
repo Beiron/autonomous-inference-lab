@@ -9,9 +9,12 @@ from dataclasses import asdict, dataclass
 
 # Mirror server.watch without importing the runner or parsing device data.
 QUERIES = (
-    ('gpu', '--query-gpu=memory.used,memory.free,utilization.gpu,clocks.sm,power.limit,utilization.memory,'
-     'power.draw,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.hw_thermal_slowdown,clocks.mem',
-     '--format=csv,noheader,nounits'),
+    (
+        'gpu',
+        '--query-gpu=memory.used,memory.free,utilization.gpu,clocks.sm,power.limit,utilization.memory,'
+        'power.draw,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.hw_thermal_slowdown,clocks.mem',
+        '--format=csv,noheader,nounits',
+    ),
     ('processes', '--query-compute-apps=pid', '--format=csv,noheader'),
 )
 
@@ -30,7 +33,9 @@ def child_cpu() -> float:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--execute', action='store_true', help='run both nvidia-smi queries')
-    parser.add_argument('--repetitions', type=int, default=10, help='pairs of queries (1–100, default 10)')
+    parser.add_argument(
+        '--repetitions', type=int, default=10, help='pairs of queries (1–100, default 10)'
+    )
     args = parser.parse_args()
     count = args.repetitions
     if not 1 <= count <= 100:
@@ -50,7 +55,10 @@ def main() -> None:
                 parser.exit(1, f'nvidia-smi {name} query failed or timed out\n')
             totals[name].wall_ms += (time.perf_counter() - start) * 1000
             totals[name].child_cpu_ms += (child_cpu() - cpu) * 1000
-    means = {name: asdict(Cost(cost.child_cpu_ms / count, cost.wall_ms / count)) for name, cost in totals.items()}
+    means = {
+        name: asdict(Cost(cost.child_cpu_ms / count, cost.wall_ms / count))
+        for name, cost in totals.items()
+    }
     print(json.dumps({'repetitions': count, 'mean_per_query': means}))
 
 

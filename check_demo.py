@@ -26,7 +26,9 @@ def check_slow_selection(server, page):
             panels[-1].update(decode=67.1, follow=None)
             panels[0].update(name='001-diagnostic-32768', status='profiled')
             panels[1].update(status='invalid')
-            panels.insert(2, dict(panels[-1], name='003-quality-32768', status='checked', checks={}))
+            panels.insert(
+                2, dict(panels[-1], name='003-quality-32768', status='checked', checks={})
+            )
         if run == middle:
             data.update(model='Other model', window=131072)
             data['panels'][-1]['target'] = 65536
@@ -38,13 +40,20 @@ def check_slow_selection(server, page):
     try:
         page.locator('#pin').click()
         expect(page.locator('#runs .items button')).to_have_count(9)
-        top = page.evaluate("['rail','panel'].map(id=>document.getElementById(id).getBoundingClientRect().top)")
+        top = page.evaluate(
+            "['rail','panel'].map(id=>document.getElementById(id).getBoundingClientRect().top)"
+        )
         page.locator(f'[data-run="{middle}"] button').first.click()
         page.locator(f'[data-run="{oldest}"] button').last.click()
         # Hold the first poll across a second polling deadline.
         page.wait_for_timeout(2200)
         assert calls == [None, None]
-        assert page.evaluate("['rail','panel'].map(id=>document.getElementById(id).getBoundingClientRect().top)") == top
+        assert (
+            page.evaluate(
+                "['rail','panel'].map(id=>document.getElementById(id).getBoundingClientRect().top)"
+            )
+            == top
+        )
         expect(page.locator('#warn')).to_be_empty()
     finally:
         release.set()
@@ -61,13 +70,17 @@ def check_slow_selection(server, page):
         expect(page.locator('#compareNote')).to_contain_text('B: ' + reason)
         expect(pair.locator('i')).to_have_count(0)
     page.locator(f'[data-run="{middle}"] button').last.click()
-    expect(page.locator('#compareNote')).to_contain_text('Model differs · Window differs · Input length differs')
+    expect(page.locator('#compareNote')).to_contain_text(
+        'Model differs · Window differs · Input length differs'
+    )
     expect(pair.locator('i')).to_have_count(0)
     page.locator('#latest').click()
     expect(page.locator('#status')).to_contain_text('Following newest run')
     expect(page.locator(f'[data-run="{newest}"] h3')).to_have_attribute('aria-current', 'true')
     page.locator(f'[data-run="{middle}"] button').nth(1).click()
-    expect(page.locator(f'[data-run="{middle}"] button').nth(1)).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator(f'[data-run="{middle}"] button').nth(1)).to_have_attribute(
+        'aria-pressed', 'true'
+    )
     expect(page.locator('#panel')).to_contain_text('Candidate')
 
 

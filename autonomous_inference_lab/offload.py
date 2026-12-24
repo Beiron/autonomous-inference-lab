@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from .decisions import Verdict
 from .proposals import fits
 
 
@@ -18,18 +19,18 @@ def sweep(base, target, steps, layer_mib, measure, record, verdict, limits):
         if not fits(control, layer_mib, limits):
             print('Stop descent: insufficient headroom for another layer.', flush=True)
             break
-        trial = replace(current, cpu=current.cpu-1)
+        trial = replace(current, cpu=current.cpu - 1)
         result = measure(trial, target, 'candidate')
         after = measure(current, target, 'control')
         decision = verdict(control, result, after)
-        if decision == 'provisional improvement':
+        if decision == Verdict.WIN:
             repeat = measure(trial, target, 'confirmation')
             final = measure(current, target, 'control')
             decision = verdict(after, repeat, final)
-            if decision == 'provisional improvement':
+            if decision == Verdict.WIN:
                 best = trial
         record(trial, decision, best)
-        if best != trial or step+1 == steps or not trial.cpu:
+        if best != trial or step + 1 == steps or not trial.cpu:
             break
         current = trial
         control = measure(current, target, 'new-control')
@@ -47,7 +48,7 @@ def compare_original(base, trial, target, measure, record, verdict):
         result = measure(trial, target, 'combined')
         after = measure(base, target, 'original-control')
         decision = verdict(original, result, after)
-        if decision != 'provisional improvement':
+        if decision != Verdict.WIN:
             record(trial, decision, base)
             return base
         original = after

@@ -31,7 +31,9 @@ Open [127.0.0.1:8766](http://127.0.0.1:8766/). Pin **Control**, select **Candida
 1. **Measure a baseline.** It fills the requested context with synthetic records, checks retrieval and times six follow-up replies. It measures prompt processing, time to first token, generation speed and memory headroom separately.
 2. **Test a change.** Depending on the model and measurements, it can adjust CPU expert placement, draft depth, value-cache precision, microbatch size or CPU threads.
 3. **Check the result.** A candidate must beat both adjacent controls by more than 3% in decode speed, pass latency and memory checks, then repeat the win. A faster setting is provisional, not proof of equivalent answer quality.
-4. **Inspect the evidence.** Replay saved experiments, compare two panels, or collect an optional CPU and GPU trace. Profiled results stay out of speed rankings.
+4. **Inspect the evidence.** Replay saved experiments, compare two panels, or collect an optional CPU and GPU trace. The runner checks request and token totals and flags gaps in monitoring. Profiled results stay out of speed rankings.
+
+For repeat searches, `--history` can prioritize promising settings from comparable local runs. It still measures every comparison from scratch. [How evidence and history work](docs/guide.md#experiment-integrity).
 
 ## Before running a model
 

@@ -7,7 +7,15 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .host import Host
 from .phases import Boundary
+
+
+@dataclass
+class ProbeState:
+    cpu: float | None
+    timestamp: float
+    host: Host | None = None
 
 
 def cpu_seconds(pid):

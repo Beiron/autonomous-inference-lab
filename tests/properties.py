@@ -42,7 +42,9 @@ class SearchProperties(unittest.TestCase):
 
     @settings(max_examples=200, derandomize=True)
     @given(counts, counts, counts, counts, counts, counts)
-    def test_higher_memory_cost_cannot_rescue_rejected_placement(self, cap, reserve, used, free, cost, more):
+    def test_higher_memory_cost_cannot_rescue_rejected_placement(
+        self, cap, reserve, used, free, cost, more
+    ):
         limits = Limits(cap, reserve)
         if not limits.allows(used, free, cost):
             self.assertFalse(limits.allows(used, free, cost + more))

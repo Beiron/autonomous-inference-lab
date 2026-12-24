@@ -15,28 +15,53 @@ class LocalConfiguration(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.env = dict(os.environ, HOME=temp.name, XDG_CONFIG_HOME=temp.name,
-                        XDG_DATA_HOME=str(self.root/'data'))
-        self.file = self.root/'autonomous-inference-lab/settings.toml'
+        self.env = dict(
+            os.environ,
+            HOME=temp.name,
+            XDG_CONFIG_HOME=temp.name,
+            XDG_DATA_HOME=str(self.root / 'data'),
+        )
+        self.file = self.root / 'autonomous-inference-lab/settings.toml'
         self.file.parent.mkdir()
 
     def cli(self, *args, ok=True):
-        result = subprocess.run([sys.executable, '-B', '-m', 'autonomous_inference_lab.run', *args],
-                                capture_output=True, text=True, env=self.env, timeout=5)
+        result = subprocess.run(
+            [sys.executable, '-B', '-m', 'autonomous_inference_lab.run', *args],
+            capture_output=True,
+            text=True,
+            env=self.env,
+            timeout=5,
+        )
         self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
         self.assertEqual(result.stderr if ok else result.stdout, '')
         return result.stdout if ok else result.stderr
 
     def test_execution_requires_the_literal_flag(self):
         self.file.write_text(Path('examples/settings.toml').read_text())
-        self.assertIn('unrecognized arguments: --ex', self.cli('--profile', 'example', '--ex', ok=False))
-        self.assertFalse((self.root/'data').exists())
+        self.assertIn(
+            'unrecognized arguments: --ex', self.cli('--profile', 'example', '--ex', ok=False)
+        )
+        self.assertFalse((self.root / 'data').exists())
 
     def test_agent_plan_is_private_reviewable_and_cannot_execute(self):
         self.file.write_text(Path('examples/settings.toml').read_text())
-        out = self.root/'private'/'auto-20000101-000000'
-        args = ('--profile', 'example', '--lengths', '32000', '--deep', '--quality', '--diagnose',
-                '--out', str(out), '--theory', 'private notes', '--trials', '0', '--json')
+        out = self.root / 'private' / 'auto-20000101-000000'
+        args = (
+            '--profile',
+            'example',
+            '--lengths',
+            '32000',
+            '--deep',
+            '--quality',
+            '--diagnose',
+            '--out',
+            str(out),
+            '--theory',
+            'private notes',
+            '--trials',
+            '0',
+            '--json',
+        )
         text = self.cli(*args)
         plan = json.loads(text)
         self.assertEqual(plan['schema_version'], 1)
@@ -56,23 +81,27 @@ class LocalConfiguration(unittest.TestCase):
         self.assertIn('vram_limit_mib', self.cli(*paths, ok=False))
         self.assertIn('unknown local model', self.cli('--profile', 'example', ok=False))
         text = self.cli(*paths, '--vram-limit-mib', '8192')
-        self.assertIn(str(self.root/'data/autonomous-inference-lab/runs/auto-'), text)
-        self.assertFalse((self.root/'data').exists())
+        self.assertIn(str(self.root / 'data/autonomous-inference-lab/runs/auto-'), text)
+        self.assertFalse((self.root / 'data').exists())
 
     def test_example_and_overrides(self):
         self.file.write_text(Path('examples/settings.toml').read_text())
         args = ('--profile', 'example')
-        self.assertIn('Window: 32768 max used MiB: 11264', self.cli(*args, '--vram-limit-mib', '20000'))
+        self.assertIn(
+            'Window: 32768 max used MiB: 11264', self.cli(*args, '--vram-limit-mib', '20000')
+        )
         text = self.cli(*args, '--window', '8192', '--vram-limit-mib', '8000')
         self.assertIn('Window: 8192 max used MiB: 8000', text)
         self.assertIn('do not mix', self.cli(*args, '--model', '/another', ok=False))
-        link = self.root/'checkout'
+        link = self.root / 'checkout'
         link.symlink_to(Path.cwd())
-        self.assertIn('outside the repository', self.cli(*args, '--out', str(link/'run'), ok=False))
+        self.assertIn(
+            'outside the repository', self.cli(*args, '--out', str(link / 'run'), ok=False)
+        )
 
     def test_invalid_workloads_fail_before_creating_output(self):
         self.file.write_text(Path('examples/settings.toml').read_text())
-        out = self.root/'job'
+        out = self.root / 'job'
         for flags, problem in [
             (['--lengths', '32500'], 'output reserve'),
             (['--lengths', '4096', '--quality'], '95%'),
@@ -81,13 +110,20 @@ class LocalConfiguration(unittest.TestCase):
             (['--offload-mib', '256', '--deep'], 'without --deep'),
         ]:
             with self.subTest(flags=flags):
-                error = self.cli('--profile', 'example', '--json', '--out', str(out), *flags, ok=False)
+                error = self.cli(
+                    '--profile', 'example', '--json', '--out', str(out), *flags, ok=False
+                )
                 self.assertIn(problem, error)
                 self.assertFalse(out.exists())
 
     def test_bad_settings(self):
-        for field in [dict(cpu=True), dict(window=512), dict(model='relative'),
-                      dict(library_dirs=['/tmp:/other']), dict(extra=1)]:
+        for field in [
+            dict(cpu=True),
+            dict(window=512),
+            dict(model='relative'),
+            dict(library_dirs=['/tmp:/other']),
+            dict(extra=1),
+        ]:
             row = dict(model='/model', server='/server', theory='test') | field
             with self.subTest(field=field), self.assertRaises(ValueError):
                 parse_profile({'models': {'example': row}}, 'example')
