@@ -1,0 +1,16 @@
+# Copy to ~/.config/autonomous-inference-lab/settings.toml and replace the example values.
+# MiB for the whole device, including desktop use. Choose limits for your GPU.
+vram_limit_mib = 11264
+min_free_mib = 1024
+# runs = "~/.local/share/autonomous-inference-lab/runs"
+
+[models.example]
+server = "~/llama.cpp/build/bin/llama-server"
+model = "~/models/example.gguf"
+window = 32768
+cpu = 0
+theory = "Replace with model revision, build and measured hardware bounds before running."
+# Optional. Set only if supported by your model and build.
+# draft = "~/models/compatible-mtp.gguf"
+# engram = true
+# library_dirs = ["~/llama.cpp/build/bin", "/usr/lib/wsl/lib"]

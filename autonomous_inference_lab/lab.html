@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autonomous Inference Lab</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <h1>Autonomous Inference Lab</h1>
+  <span id="demo" hidden>Simulated data</span>
+  <div class="utilities">
+    <span id="state" role="status"></span>
+    <button id="theme" aria-label="Light theme" aria-pressed="false" title="Toggle light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
+  </div>
+</header>
+<div id="warn" role="status"></div>
+<div class="workspace">
+  <aside id="rail" aria-label="Runs and experiments">
+    <details id="list">
+      <summary>Runs &amp; experiments</summary>
+      <div class="menu">
+        <div class="row"><h2>Runs</h2><button id="latest">Follow latest</button></div>
+        <nav id="runs" aria-label="Run history"></nav>
+        <div id="experiments" hidden>
+          <div class="row navigation">
+            <h2>Selected run</h2>
+            <button id="prev" aria-label="Previous experiment" title="Previous experiment"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+            <span id="ordinal"></span>
+            <button id="next" aria-label="Next experiment" title="Next experiment"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <button id="openTrace" hidden>View trace</button>
+          <div id="count"></div><div id="decision"></div>
+        </div>
+      </div>
+    </details>
+  </aside>
+  <main>
+    <div id="empty" hidden></div>
+    <div id="content" hidden>
+      <section id="comparison">
+        <div class="row heading">
+          <h2 id="panel"></h2>
+          <button id="pin">Pin to compare</button><button id="clear" hidden>Clear pin</button>
+        </div>
+        <div id="machine"></div><div id="config" class="dim"></div>
+        <div id="instructions" class="dim"></div><div id="compareNote" role="status"></div>
+        <table id="pair" hidden aria-label="Pinned and current experiment"></table>
+        <label id="toggleSettings" hidden><input type="checkbox" id="identical">Show unchanged settings</label>
+      </section>
+      <div id="tiles"></div>
+      <section id="resources">
+        <div class="row tools">
+          <div class="scrub-info"><b id="phase"></b> <span id="time"></span><span id="duration"></span></div>
+          <select id="mode" aria-label="Timeline metrics"><option>Compute</option><option>RAM &amp; disk</option><option>PCIe &amp; VRAM</option><option>Faults &amp; waits</option></select>
+          <button id="play">Replay 4×</button>
+        </div>
+        <div class="tracks">
+          <div class="readouts">
+            <div><span class="channel">GPU</span><b id="gpu"></b><small></small></div>
+            <div><span class="channel">CPU</span><b id="cpu"></b><small></small></div>
+            <div><span class="channel">Power</span><b id="watts"></b><small></small></div>
+          </div>
+          <div id="timeline">
+            <div id="bands"></div>
+            <svg id="plot" viewBox="0 0 640 240" preserveAspectRatio="none" role="img" aria-label="Synchronized resource measurements"></svg>
+            <div id="cursor"><i></i><i></i><i></i></div>
+            <div id="axis"></div>
+            <input type="range" id="scrub" min="0" step="1" aria-label="Inspect sample">
+          </div>
+        </div>
+        <div id="legend"></div>
+        <details id="sample"><summary>Sample details</summary><div id="detail" class="dim"></div><div id="host" class="dim"></div></details>
+        <details id="workers"><summary>CPU activity at cursor</summary><small>Logical CPUs · WSL guest</small><div class="heat" id="cores"></div><small>Server threads · one core = 100%</small><div class="heat" id="threads"></div></details>
+        <div id="hint"></div>
+      </section>
+      <section id="deep" hidden>
+        <div class="row"><h2>Decode trace</h2><small>Diagnostic only · reply 3</small></div>
+        <div id="traceSummary"></div><div id="issue"></div>
+        <svg id="deepchart" viewBox="0 0 600 138" preserveAspectRatio="none" role="img" aria-label="Time-aligned CUDA coverage above and server CPU scheduling below"></svg>
+        <div id="deepinfo"><span id="dt"></span><b id="dg"></b><b id="dc"></b></div>
+        <div class="dim">Top: time covered by kernels or copies. Bottom: scheduled server threads, including spin waits. Hover to inspect.</div>
+        <h2>What surrounds gaps over 100 µs?</h2><div id="patterns"></div>
+        <small>D = GPU device · H = CPU host. Late means the next recorded API call began after the previous GPU operation ended. Sequence is not causation.</small>
+        <div id="cpuSamples"></div>
+        <details><summary>Largest gaps · select to locate</summary><div id="gaps"></div></details>
+        <details><summary>Kernel totals &amp; CPU counters</summary><div id="kernels"></div></details>
+      </section>
+      <section id="screen" hidden><h2 id="screenTitle"></h2><div id="screenText" class="dim"></div></section>
+      <section id="results" hidden><h2 id="headline"></h2><div id="facts"></div><div id="checks"></div></section>
+    </div>
+    <footer id="status"></footer>
+  </main>
+</div>
+<script>/*NAVIGATION*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
